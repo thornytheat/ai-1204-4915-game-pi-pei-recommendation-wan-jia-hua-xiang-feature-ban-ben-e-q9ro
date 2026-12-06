@@ -1,0 +1,134 @@
+{
+  "schema_version": "v2",
+  "generated_ts": 1778150000,
+  "baselines": [
+    {
+      "level": "TIER_MODE",
+      "tier": "MASTER",
+      "mode": "RANKED_5V5",
+      "sample_size": 4820,
+      "features": {
+        "mmr_rating": 2750.0,
+        "win_rate_30": 0.56,
+        "kda_ratio": 4.10,
+        "damage_efficiency": 0.27,
+        "objective_control": 0.68,
+        "economy_cs_min": 8.2,
+        "vision_index": 1.55,
+        "momentum_index": 0.54
+      }
+    },
+    {
+      "level": "TIER_MODE",
+      "tier": "DIAMOND",
+      "mode": "RANKED_5V5",
+      "sample_size": 19540,
+      "features": {
+        "mmr_rating": 2300.0,
+        "win_rate_30": 0.54,
+        "kda_ratio": 3.55,
+        "damage_efficiency": 0.25,
+        "objective_control": 0.61,
+        "economy_cs_min": 7.5,
+        "vision_index": 1.35,
+        "momentum_index": 0.52
+      }
+    },
+    {
+      "level": "TIER_MODE",
+      "tier": "PLATINUM",
+      "mode": "RANKED_5V5",
+      "sample_size": 42100,
+      "features": {
+        "mmr_rating": 1920.0,
+        "win_rate_30": 0.52,
+        "kda_ratio": 3.15,
+        "damage_efficiency": 0.23,
+        "objective_control": 0.56,
+        "economy_cs_min": 6.9,
+        "vision_index": 1.18,
+        "momentum_index": 0.50
+      }
+    },
+    {
+      "level": "TIER_MODE",
+      "tier": "GOLD",
+      "mode": "RANKED_5V5",
+      "sample_size": 86300,
+      "features": {
+        "mmr_rating": 1600.0,
+        "win_rate_30": 0.50,
+        "kda_ratio": 2.80,
+        "damage_efficiency": 0.21,
+        "objective_control": 0.50,
+        "economy_cs_min": 6.2,
+        "vision_index": 1.02,
+        "momentum_index": 0.49
+      }
+    },
+    {
+      "level": "TIER_MODE",
+      "tier": "SILVER",
+      "mode": "ARAM_BLITZ",
+      "sample_size": 53200,
+      "features": {
+        "mmr_rating": 1340.0,
+        "win_rate_30": 0.50,
+        "kda_ratio": 2.75,
+        "damage_efficiency": 0.21,
+        "objective_control": 0.46,
+        "economy_cs_min": 5.1,
+        "vision_index": 0.70,
+        "momentum_index": 0.50
+      }
+    },
+    {
+      "level": "TIER",
+      "tier": "GOLD",
+      "mode": "*",
+      "sample_size": 124000,
+      "features": {
+        "mmr_rating": 1580.0,
+        "win_rate_30": 0.50,
+        "kda_ratio": 2.75,
+        "damage_efficiency": 0.21,
+        "objective_control": 0.49,
+        "economy_cs_min": 6.0,
+        "vision_index": 0.98,
+        "momentum_index": 0.49
+      }
+    },
+    {
+      "level": "TIER",
+      "tier": "SILVER",
+      "mode": "*",
+      "sample_size": 182500,
+      "features": {
+        "mmr_rating": 1310.0,
+        "win_rate_30": 0.49,
+        "kda_ratio": 2.45,
+        "damage_efficiency": 0.19,
+        "objective_control": 0.44,
+        "economy_cs_min": 5.4,
+        "vision_index": 0.85,
+        "momentum_index": 0.48
+      }
+    },
+    {
+      "level": "GLOBAL",
+      "tier": "*",
+      "mode": "*",
+      "sample_size": 1250000,
+      "features": {
+        "mmr_rating": 1500.0,
+        "win_rate_30": 0.50,
+        "kda_ratio": 2.60,
+        "damage_efficiency": 0.20,
+        "objective_control": 0.48,
+        "economy_cs_min": 5.9,
+        "vision_index": 0.95,
+        "momentum_index": 0.50
+      }
+    }
+  ]
+}

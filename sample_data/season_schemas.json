@@ -1,0 +1,71 @@
+{
+  "seasons": [
+    {
+      "season_id": "S2026_Q1",
+      "schema_version": "v1",
+      "revision": 1,
+      "season_start": 1767225600,
+      "season_end": 1775001600,
+      "soft_reset_anchor_mmr": 1450.0,
+      "carryover_weight": 0.70,
+      "feature_fields": [
+        "mmr_rating",
+        "win_rate_20",
+        "kda_ratio",
+        "avg_damage_share",
+        "objective_participation",
+        "lane_cs_per_min",
+        "vision_score_per_min",
+        "recent_streak_score"
+      ],
+      "field_renames": {},
+      "field_scales": {
+        "mmr_rating": 1.0,
+        "win_rate_20": 1.0,
+        "kda_ratio": 1.0,
+        "avg_damage_share": 1.0,
+        "objective_participation": 1.0,
+        "lane_cs_per_min": 1.0,
+        "vision_score_per_min": 1.0,
+        "recent_streak_score": 1.0
+      }
+    },
+    {
+      "season_id": "S2026_Q2",
+      "schema_version": "v2",
+      "revision": 2,
+      "season_start": 1775001600,
+      "season_end": 1782864000,
+      "soft_reset_anchor_mmr": 1500.0,
+      "carryover_weight": 0.65,
+      "feature_fields": [
+        "mmr_rating",
+        "win_rate_30",
+        "kda_ratio",
+        "damage_efficiency",
+        "objective_control",
+        "economy_cs_min",
+        "vision_index",
+        "momentum_index"
+      ],
+      "field_renames": {
+        "win_rate_20": "win_rate_30",
+        "avg_damage_share": "damage_efficiency",
+        "objective_participation": "objective_control",
+        "lane_cs_per_min": "economy_cs_min",
+        "vision_score_per_min": "vision_index",
+        "recent_streak_score": "momentum_index"
+      },
+      "field_scales": {
+        "mmr_rating": 1.0,
+        "win_rate_30": 1.0,
+        "kda_ratio": 0.96,
+        "damage_efficiency": 1.05,
+        "objective_control": 1.02,
+        "economy_cs_min": 0.98,
+        "vision_index": 1.10,
+        "momentum_index": 0.90
+      }
+    }
+  ]
+}

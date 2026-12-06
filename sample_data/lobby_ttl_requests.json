@@ -1,0 +1,15 @@
+{
+  "lobby_id": "LOBBY_APAC_8841",
+  "as_of_ts": 1778200000,
+  "target_season_id": "S2026_Q2",
+  "mode": "RANKED_5V5",
+  "requested_players": [
+    {"player_id": "P101", "tier": "DIAMOND", "mode": "RANKED_5V5"},
+    {"player_id": "P102", "tier": "PLATINUM", "mode": "RANKED_5V5"},
+    {"player_id": "P103", "tier": "GOLD", "mode": "RANKED_5V5"},
+    {"player_id": "P104", "tier": "SILVER", "mode": "ARAM_BLITZ"},
+    {"player_id": "P105", "tier": "MASTER", "mode": "RANKED_5V5"},
+    {"player_id": "P106_NEW", "tier": "GOLD", "mode": "RANKED_5V5"}
+  ],
+  "batch_padding_target": 8
+}

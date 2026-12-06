@@ -1,0 +1,136 @@
+{
+  "decision_ts": 1778200000,
+  "shards": [
+    {
+      "shard_id": "sh_p101_s2",
+      "player_id": "P101",
+      "season_id": "S2026_Q2",
+      "schema_version": "v2",
+      "tier": "DIAMOND",
+      "mode": "RANKED_5V5",
+      "updated_ts": 1778186400,
+      "ttl_seconds": 86400,
+      "match_count": 48,
+      "recent_mmr_series": [2310.5, 2328.0, 2345.2, 2331.8, 2360.4, 2374.0],
+      "matches": [
+        {"match_id": "m_101_1", "match_ts": 1777900000, "win": 1, "kda": 4.2, "mmr_after": 2345.2},
+        {"match_id": "m_101_2", "match_ts": 1778050000, "win": 0, "kda": 2.6, "mmr_after": 2331.8},
+        {"match_id": "m_101_3", "match_ts": 1778180000, "win": 1, "kda": 5.1, "mmr_after": 2374.0}
+      ],
+      "features": {
+        "mmr_rating": 2374.0,
+        "win_rate_30": 0.58,
+        "kda_ratio": 3.85,
+        "damage_efficiency": 0.27,
+        "objective_control": 0.64,
+        "economy_cs_min": 7.8,
+        "vision_index": 1.42,
+        "momentum_index": 0.62
+      }
+    },
+    {
+      "shard_id": "sh_p102_s1",
+      "player_id": "P102",
+      "season_id": "S2026_Q1",
+      "schema_version": "v1",
+      "tier": "PLATINUM",
+      "mode": "RANKED_5V5",
+      "updated_ts": 1778172000,
+      "ttl_seconds": 86400,
+      "match_count": 36,
+      "recent_mmr_series": [1940.0, 1962.5, 1951.0, 1978.0, 1995.5],
+      "matches": [
+        {"match_id": "m_102_1", "match_ts": 1774100000, "win": 1, "kda": 3.3, "mmr_after": 1978.0},
+        {"match_id": "m_102_2", "match_ts": 1774800000, "win": 1, "kda": 3.9, "mmr_after": 1995.5}
+      ],
+      "features": {
+        "mmr_rating": 1995.5,
+        "win_rate_20": 0.54,
+        "kda_ratio": 3.40,
+        "avg_damage_share": 0.24,
+        "objective_participation": 0.58,
+        "lane_cs_per_min": 7.1,
+        "vision_score_per_min": 1.18,
+        "recent_streak_score": 0.55
+      }
+    },
+    {
+      "shard_id": "sh_p103_s2",
+      "player_id": "P103",
+      "season_id": "S2026_Q2",
+      "schema_version": "v2",
+      "tier": "GOLD",
+      "mode": "RANKED_5V5",
+      "updated_ts": 1778160000,
+      "ttl_seconds": 86400,
+      "match_count": 29,
+      "recent_mmr_series": [1620.0, 1638.0, 1612.0, 1644.0, 1659.0],
+      "matches": [
+        {"match_id": "m_103_1", "match_ts": 1777980000, "win": 0, "kda": 2.1, "mmr_after": 1612.0},
+        {"match_id": "m_103_2", "match_ts": 1778150000, "win": 1, "kda": 3.4, "mmr_after": 1659.0}
+      ],
+      "features": {
+        "mmr_rating": 1659.0,
+        "win_rate_30": 0.51,
+        "kda_ratio": 2.95,
+        "damage_efficiency": 0.22,
+        "objective_control": 0.52,
+        "economy_cs_min": 6.4,
+        "vision_index": 1.05,
+        "momentum_index": 0.48
+      }
+    },
+    {
+      "shard_id": "sh_p104_s2",
+      "player_id": "P104",
+      "season_id": "S2026_Q2",
+      "schema_version": "v2",
+      "tier": "SILVER",
+      "mode": "ARAM_BLITZ",
+      "updated_ts": 1778178000,
+      "ttl_seconds": 86400,
+      "match_count": 22,
+      "recent_mmr_series": [1320.0, 1335.0, 1318.0, 1349.0, 1362.0],
+      "matches": [
+        {"match_id": "m_104_1", "match_ts": 1778020000, "win": 1, "kda": 2.8, "mmr_after": 1349.0},
+        {"match_id": "m_104_2", "match_ts": 1778170000, "win": 1, "kda": 3.1, "mmr_after": 1362.0}
+      ],
+      "features": {
+        "mmr_rating": 1362.0,
+        "win_rate_30": 0.49,
+        "kda_ratio": 2.65,
+        "damage_efficiency": 0.20,
+        "objective_control": 0.45,
+        "economy_cs_min": 5.3,
+        "vision_index": 0.72,
+        "momentum_index": 0.50
+      }
+    },
+    {
+      "shard_id": "sh_p105_s2",
+      "player_id": "P105",
+      "season_id": "S2026_Q2",
+      "schema_version": "v2",
+      "tier": "MASTER",
+      "mode": "RANKED_5V5",
+      "updated_ts": 1778191000,
+      "ttl_seconds": 86400,
+      "match_count": 64,
+      "recent_mmr_series": [2780.0, 2795.0, 2812.0, 2801.0, 2834.0],
+      "matches": [
+        {"match_id": "m_105_1", "match_ts": 1778090000, "win": 1, "kda": 4.9, "mmr_after": 2812.0},
+        {"match_id": "m_105_2", "match_ts": 1778189000, "win": 1, "kda": 4.5, "mmr_after": 2834.0}
+      ],
+      "features": {
+        "mmr_rating": 2834.0,
+        "win_rate_30": 0.61,
+        "kda_ratio": 4.60,
+        "damage_efficiency": 0.29,
+        "objective_control": 0.71,
+        "economy_cs_min": 8.6,
+        "vision_index": 1.65,
+        "momentum_index": 0.68
+      }
+    }
+  ]
+}

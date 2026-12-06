@@ -1,0 +1,2 @@
+# Python 3.11 stdlib-only runtime.
+# No third-party packages are required; standard library modules (sqlite3, http.server, json, math, unittest, etc.) are used exclusively.

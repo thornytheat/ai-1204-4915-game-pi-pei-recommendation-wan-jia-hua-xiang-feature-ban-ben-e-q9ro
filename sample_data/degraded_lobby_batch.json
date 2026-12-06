@@ -1,0 +1,128 @@
+{
+  "lobby_id": "LOBBY_DEGRADED_9902",
+  "as_of_ts": 1778200000,
+  "target_season_id": "S2026_Q2",
+  "stale_schema_commit": {
+    "season_id": "S2026_Q2",
+    "expected_revision": 1,
+    "proposed_carryover_weight": 0.85,
+    "proposed_anchor_mmr": 1620.0
+  },
+  "shards": [
+    {
+      "shard_id": "sh_d201_future_and_end",
+      "player_id": "D201",
+      "season_id": "S2026_Q2",
+      "schema_version": "v2",
+      "tier": "DIAMOND",
+      "mode": "RANKED_5V5",
+      "updated_ts": 1778195000,
+      "ttl_seconds": 86400,
+      "match_count": 18,
+      "recent_mmr_series": [2240.0, 2258.0, 2270.0, 2282.0],
+      "matches": [
+        {"match_id": "m_d201_valid", "match_ts": 1778190000, "win": 1, "kda": 3.7, "mmr_after": 2282.0},
+        {"match_id": "m_d201_future", "match_ts": 1778203600, "win": 1, "kda": 9.9, "mmr_after": 2410.0},
+        {"match_id": "m_d201_end_boundary", "match_ts": 1782864000, "win": 0, "kda": 1.0, "mmr_after": 2200.0}
+      ],
+      "features": {
+        "mmr_rating": 2282.0,
+        "win_rate_30": 0.55,
+        "kda_ratio": 3.60,
+        "damage_efficiency": 0.25,
+        "objective_control": 0.60,
+        "economy_cs_min": 7.4,
+        "vision_index": 1.32,
+        "momentum_index": 0.55
+      }
+    },
+    {
+      "shard_id": "sh_d202_expired_ttl",
+      "player_id": "D202",
+      "season_id": "S2026_Q2",
+      "schema_version": "v2",
+      "tier": "PLATINUM",
+      "mode": "RANKED_5V5",
+      "updated_ts": 1778000000,
+      "ttl_seconds": 86400,
+      "match_count": 25,
+      "recent_mmr_series": [1910.0, 1922.0, 1935.0, 1940.0],
+      "matches": [
+        {"match_id": "m_d202_1", "match_ts": 1777990000, "win": 1, "kda": 3.1, "mmr_after": 1940.0}
+      ],
+      "features": {
+        "mmr_rating": 1940.0,
+        "win_rate_30": 0.52,
+        "kda_ratio": 3.10,
+        "damage_efficiency": 0.23,
+        "objective_control": 0.55,
+        "economy_cs_min": 6.8,
+        "vision_index": 1.12,
+        "momentum_index": 0.50
+      }
+    },
+    {
+      "shard_id": "sh_d203_constant_offset",
+      "player_id": "D203",
+      "season_id": "S2026_Q2",
+      "schema_version": "v2",
+      "tier": "GOLD",
+      "mode": "DUO_ARENA",
+      "updated_ts": 1778192000,
+      "ttl_seconds": 86400,
+      "match_count": 15,
+      "recent_mmr_series": [100000.0000001, 100000.0000001, 100000.0000001, 100000.0000001, 100000.0000001],
+      "matches": [
+        {"match_id": "m_d203_1", "match_ts": 1778150000, "win": 1, "kda": 2.5, "mmr_after": 1605.0}
+      ],
+      "features": {
+        "mmr_rating": 1605.0,
+        "win_rate_30": 0.50,
+        "kda_ratio": 2.50,
+        "damage_efficiency": 0.20,
+        "objective_control": 0.48,
+        "economy_cs_min": 6.1,
+        "vision_index": 0.96,
+        "momentum_index": 0.45
+      }
+    },
+    {
+      "shard_id": "sh_d204_ood_cheater",
+      "player_id": "D204",
+      "season_id": "S2026_Q2",
+      "schema_version": "v2",
+      "tier": "BRONZE",
+      "mode": "RANKED_5V5",
+      "updated_ts": 1778196000,
+      "ttl_seconds": 86400,
+      "match_count": 12,
+      "recent_mmr_series": [920.0, 1450.0, 2100.0, 2950.0, 3820.0],
+      "matches": [
+        {"match_id": "m_d204_1", "match_ts": 1778194000, "win": 1, "kda": 29.5, "mmr_after": 3820.0}
+      ],
+      "features": {
+        "mmr_rating": 3820.0,
+        "win_rate_30": 0.995,
+        "kda_ratio": 29.5,
+        "damage_efficiency": 0.72,
+        "objective_control": 0.98,
+        "economy_cs_min": 14.5,
+        "vision_index": 0.05,
+        "momentum_index": 0.99
+      }
+    }
+  ],
+  "requested_players": [
+    {"player_id": "D201", "tier": "DIAMOND", "mode": "RANKED_5V5"},
+    {"player_id": "D202", "tier": "PLATINUM", "mode": "RANKED_5V5"},
+    {"player_id": "D203", "tier": "GOLD", "mode": "DUO_ARENA"},
+    {"player_id": "D204", "tier": "BRONZE", "mode": "RANKED_5V5"},
+    {"player_id": "D205_COLD", "tier": "CHALLENGER", "mode": "TURBO_3V3"}
+  ],
+  "empty_positive_bucket_eval": {
+    "bucket_id": "CHALLENGER_TURBO_3V3",
+    "labels": [0, 0, 0, 0, 0],
+    "scores": [0.42, 0.31, 0.25, 0.18, 0.09]
+  },
+  "batch_padding_target": 6
+}

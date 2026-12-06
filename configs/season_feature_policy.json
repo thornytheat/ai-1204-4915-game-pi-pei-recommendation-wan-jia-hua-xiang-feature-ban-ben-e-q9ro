@@ -1,0 +1,34 @@
+{
+  "active_season_id": "S2026_Q2",
+  "active_schema_version": "v2",
+  "default_ttl_seconds": 86400,
+  "stale_warning_ratio": 0.75,
+  "grace_period_seconds": 7200,
+  "season_reset": {
+    "soft_reset_anchor_mmr": 1500.0,
+    "carryover_weight": 0.65,
+    "min_mmr": 400.0,
+    "max_mmr": 4200.0
+  },
+  "stale_detection": {
+    "min_variance_floor": 1e-9,
+    "constant_std_threshold": 1e-6,
+    "min_samples_for_stability": 3,
+    "ood_temperature": 1.35,
+    "ood_energy_threshold": 3.25,
+    "ood_max_zscore": 4.5,
+    "kda_upper_bound": 18.0,
+    "winrate_bounds": [0.02, 0.98]
+  },
+  "fallback_policy": {
+    "default_tier": "SILVER",
+    "default_mode": "RANKED_5V5",
+    "max_fallback_staleness_sec": 604800
+  },
+  "composer_policy": {
+    "feature_dim": 8,
+    "max_batch_size": 32,
+    "pad_value": -9999.0,
+    "score_weights": [0.34, 0.18, 0.16, 0.12, 0.08, 0.05, 0.04, 0.03]
+  }
+}
