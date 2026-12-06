@@ -17,6 +17,7 @@
 - `tier_baseline_fallback`：冷启动与过期分片多级段位基线兜底（`tier+mode -> tier -> global`）及空正样本桶安全评估指标。
 - `lobby_profile_composer`：赛季版本摘要联动缓存失效、动态 Padding 掩码隔离合成（保证 `batch=1` 与拼批推理输出一致）。
 - `match_feature_telemetry`：跨模块兼容与兜底率台账落盘、分片守恒校验与原子 JSON 导出。
+- `revocation_receipt_guard`：特征版本撤回登记、大厅组局入口单版本匹配特征回执（已发出不可变）、被撤回版本分片采纳闸门与待发送大厅生效边界裁定。
 
 ## 快速运行
 
@@ -27,6 +28,9 @@ PYTHONPATH=src python3 -m unittest discover -s tests -p "test_*.py" -v
 # 运行正常演练与降级演练
 PYTHONPATH=src python3 -m game_match_features.cli demo
 PYTHONPATH=src python3 -m game_match_features.cli degraded
+
+# 运行特征版本撤回演练（回执、分片闸门、生效边界裁定）
+PYTHONPATH=src python3 -m game_match_features.cli revocation
 
 # 启动 HTTP API（默认监听 0.0.0.0:8000）
 PYTHONPATH=src python3 -m game_match_features.api --host 0.0.0.0 --port 8000

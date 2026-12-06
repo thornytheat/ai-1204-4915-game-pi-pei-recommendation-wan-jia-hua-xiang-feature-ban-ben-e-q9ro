@@ -149,6 +149,76 @@ class ProfileWalDatabase:
                 summary_json TEXT NOT NULL
             )
             """,
+            """
+            CREATE TABLE IF NOT EXISTS feature_version_revocations (
+                revocation_id TEXT PRIMARY KEY,
+                season_id TEXT NOT NULL,
+                revoked_schema_version TEXT NOT NULL,
+                revoked_schema_digest TEXT NOT NULL,
+                replacement_schema_version TEXT NOT NULL,
+                replacement_schema_digest TEXT NOT NULL,
+                revoked_at INTEGER NOT NULL,
+                dispatch_grace_seconds INTEGER NOT NULL,
+                reason TEXT NOT NULL,
+                recorded_ts INTEGER NOT NULL
+            )
+            """,
+            """
+            CREATE INDEX IF NOT EXISTS idx_revocations_season_version
+            ON feature_version_revocations (season_id, revoked_schema_version, revoked_at DESC)
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS match_feature_receipts (
+                receipt_id TEXT PRIMARY KEY,
+                lobby_id TEXT NOT NULL,
+                season_id TEXT NOT NULL,
+                schema_version TEXT NOT NULL,
+                schema_digest TEXT NOT NULL,
+                feature_bundle_digest TEXT NOT NULL,
+                player_count INTEGER NOT NULL,
+                lineup_json TEXT NOT NULL,
+                status TEXT NOT NULL,
+                matched_ts INTEGER NOT NULL,
+                dispatch_lock_ts INTEGER NOT NULL,
+                attempt_no INTEGER NOT NULL,
+                supersedes_receipt_id TEXT NOT NULL DEFAULT '',
+                boundary_disposition TEXT NOT NULL DEFAULT '',
+                boundary_reason TEXT NOT NULL DEFAULT '',
+                sent_ts INTEGER,
+                created_ts INTEGER NOT NULL,
+                updated_ts INTEGER NOT NULL
+            )
+            """,
+            """
+            CREATE INDEX IF NOT EXISTS idx_receipts_season_digest_status
+            ON match_feature_receipts (season_id, schema_digest, status)
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS revocation_shard_gate_log (
+                gate_event_id TEXT PRIMARY KEY,
+                shard_id TEXT NOT NULL,
+                player_id TEXT NOT NULL,
+                season_id TEXT NOT NULL,
+                schema_version TEXT NOT NULL,
+                shard_updated_ts INTEGER NOT NULL,
+                arrival_ts INTEGER NOT NULL,
+                decision TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                revocation_id TEXT NOT NULL DEFAULT '',
+                decided_ts INTEGER NOT NULL
+            )
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS player_version_adoptions (
+                player_id TEXT NOT NULL,
+                season_id TEXT NOT NULL,
+                schema_version TEXT NOT NULL,
+                shard_id TEXT NOT NULL,
+                adopted_ts INTEGER NOT NULL,
+                adopted_after_revocation INTEGER NOT NULL,
+                PRIMARY KEY (player_id, season_id)
+            )
+            """,
         )
         with self.transaction() as conn:
             for ddl in ddl_statements:

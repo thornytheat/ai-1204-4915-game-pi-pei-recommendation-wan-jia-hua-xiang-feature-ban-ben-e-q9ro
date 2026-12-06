@@ -156,6 +156,133 @@ class TestE2EGameFeatures(unittest.TestCase):
         finally:
             state.close()
 
+    def test_cli_revocation_scenario_end_to_end(self) -> None:
+        """CLI revocation: receipts issued, revoked shards gated, boundary adjudicated."""
+        out = run_cli(
+            [
+                "--db-path",
+                str(self.db_path),
+                "--export-dir",
+                str(self.export_dir),
+                "revocation",
+            ]
+        )
+        self.assertEqual(out["mode"], "revocation")
+
+        revocation = out["revocation"]
+        self.assertEqual(revocation["revoked_schema_version"], "v2")
+        self.assertEqual(revocation["replacement_schema_version"], "v2.1")
+        self.assertEqual(
+            revocation["boundary_ts"],
+            revocation["revoked_at"] + revocation["dispatch_grace_seconds"],
+        )
+
+        # Shard gate: quarantine during revocation, adopt replacement, reject late arrival.
+        gate_decisions = [v["decision"] for v in out["shard_gate_demo_verdicts"]]
+        self.assertEqual(
+            gate_decisions,
+            ["QUARANTINED_REVOKED_VERSION", "ADOPTED", "REJECTED_LATE_ARRIVAL"],
+        )
+        adoption = out["p103_adoption"]
+        self.assertEqual(adoption["schema_version"], "v2.1")
+        self.assertEqual(adoption["shard_id"], "sh_p103_v21")
+        self.assertEqual(adoption["adopted_after_revocation"], 1)
+
+        # Boundary adjudication: one bounded release, one in-place recompose, no re-queue.
+        report = out["boundary_report"]
+        self.assertEqual(report["pending_total"], 2)
+        self.assertEqual(report["released_as_is_count"], 1)
+        self.assertEqual(report["recomposed_in_place_count"], 1)
+        self.assertEqual(report["requeued_count"], 0)
+
+        snapshot = out["receipts_snapshot"]
+        locked = snapshot["LOBBY_REV_LOCKED"]
+        self.assertEqual(len(locked), 1)
+        self.assertEqual(locked[0]["status"], "PENDING")
+        self.assertEqual(locked[0]["boundary_disposition"], "RELEASE_AS_IS")
+        self.assertEqual(locked[0]["schema_version"], "v2")
+
+        pending = snapshot["LOBBY_REV_PENDING"]
+        self.assertEqual(len(pending), 2)
+        old, new = pending
+        self.assertEqual(old["status"], "SUPERSEDED")
+        self.assertEqual(old["schema_version"], "v2")
+        self.assertEqual(new["status"], "PENDING")
+        self.assertEqual(new["schema_version"], "v2.1")
+        self.assertEqual(new["schema_digest"], revocation["replacement_schema_digest"])
+        self.assertEqual(new["matched_ts"], old["matched_ts"])  # queue position preserved
+        self.assertEqual(new["attempt_no"], old["attempt_no"] + 1)
+        self.assertEqual(new["supersedes_receipt_id"], old["receipt_id"])
+
+        sent = snapshot["LOBBY_REV_SENT"]
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0]["status"], "SENT")
+        self.assertEqual(sent[0]["schema_version"], "v2")  # sent receipt stays as-is
+        self.assertEqual(sent[0]["boundary_disposition"], "")
+
+    def test_http_dispatch_revocation_register_adjudicate_and_receipts(self) -> None:
+        """HTTP dispatch registers a revocation, adjudicates pending lobbies, lists receipts."""
+        state = ApiRuntimeState(db_path=self.db_path, export_dir=self.export_dir)
+        try:
+            shards_doc = json.loads((SAMPLE_DIR / "player_match_shards.json").read_text(encoding="utf-8"))
+            lobby_doc = json.loads((SAMPLE_DIR / "lobby_ttl_requests.json").read_text(encoding="utf-8"))
+            as_of_ts = int(lobby_doc["as_of_ts"])
+
+            compose_payload = {
+                "lobby_id": "LOBBY_HTTP_REV",
+                "as_of_ts": as_of_ts,
+                "shards": shards_doc["shards"],
+                "requested_players": lobby_doc["requested_players"],
+                "batch_padding_target": 8,
+                "dispatch_lock_ts": as_of_ts + 120,
+            }
+            code, composed = dispatch("POST", "/api/lobby/compose", compose_payload, state=state)
+            self.assertEqual(code, 200)
+            receipt = composed["match_receipt"]
+            self.assertEqual(receipt["status"], "PENDING")
+            revoked_digest = receipt["schema_digest"]
+
+            code_reg, reg = dispatch(
+                "POST",
+                "/api/revocations/register",
+                {
+                    "revocation_id": "revoke_http_v2",
+                    "season_id": "S2026_Q2",
+                    "revoked_schema_version": "v2",
+                    "revoked_schema_digest": revoked_digest,
+                    "revoked_at": as_of_ts + 100,
+                    "dispatch_grace_seconds": 300,
+                    "reason": "http boundary test",
+                },
+                state=state,
+            )
+            self.assertEqual(code_reg, 200)
+            self.assertEqual(reg["revocation"]["boundary_ts"], as_of_ts + 400)
+
+            code_adj, adj = dispatch(
+                "POST",
+                "/api/revocations/adjudicate",
+                {"revocation_id": "revoke_http_v2", "adjudicated_ts": as_of_ts + 500},
+                state=state,
+            )
+            self.assertEqual(code_adj, 200)
+            report = adj["boundary_report"]
+            self.assertEqual(report["pending_total"], 1)
+            self.assertEqual(report["released_as_is_count"], 1)
+            self.assertEqual(report["requeued_count"], 0)
+
+            code_list, listed = dispatch(
+                "GET", "/api/receipts?lobby_id=LOBBY_HTTP_REV", None, state=state
+            )
+            self.assertEqual(code_list, 200)
+            self.assertEqual(listed["count"], 1)
+            self.assertEqual(
+                listed["receipts"][0]["boundary_disposition"], "RELEASE_AS_IS"
+            )
+            self.assertEqual(listed["receipts"][0]["status"], "PENDING")
+        finally:
+            state.close()
+
 
 if __name__ == "__main__":
     unittest.main()

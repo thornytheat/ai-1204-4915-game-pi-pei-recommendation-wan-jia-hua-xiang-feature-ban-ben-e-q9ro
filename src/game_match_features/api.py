@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlparse
 
 from game_match_features.cli import GameFeatureOrchestrator
 from game_match_features.rating_ver_bridge.contracts import SchemaUpdateProposal
+from game_match_features.revocation_receipt_guard.contracts import FeatureVersionRevocation
 from game_match_features.season_shard_reader.contracts import SeasonWindowSpec
 
 
@@ -40,6 +41,21 @@ ROUTE_TABLE: list[dict[str, str]] = [
         "method": "POST",
         "path": "/api/lobby/compose",
         "summary": "Compose matchmaking lobby feature packs with fallback and OOD quarantine",
+    },
+    {
+        "method": "POST",
+        "path": "/api/revocations/register",
+        "summary": "Register a feature-version revocation with replacement and boundary grace",
+    },
+    {
+        "method": "POST",
+        "path": "/api/revocations/adjudicate",
+        "summary": "Adjudicate pending lobbies at the revocation effective boundary",
+    },
+    {
+        "method": "GET",
+        "path": "/api/receipts",
+        "summary": "List match feature receipts issued at the lobby matchmaking entry",
     },
     {
         "method": "GET",
@@ -198,6 +214,9 @@ def dispatch(
             raw_shards = list(body.get("shards", []))
             requested_players = list(body["requested_players"])
             pad_size = int(body.get("batch_padding_target", 8))
+            dispatch_lock_ts = (
+                int(body["dispatch_lock_ts"]) if "dispatch_lock_ts" in body else None
+            )
             result = orch.execute_lobby_pipeline(
                 lobby_id=lobby_id,
                 as_of_ts=as_of_ts,
@@ -206,8 +225,42 @@ def dispatch(
                 pad_to_batch_size=pad_size,
                 export_dir=runtime.export_dir,
                 extra_metadata={"source": "http_api"},
+                dispatch_lock_ts=dispatch_lock_ts,
             )
             return HTTPStatus.OK.value, result
+
+        if verb == "POST" and route == "/api/revocations/register":
+            revocation = orch.receipt_guard.register_revocation(
+                FeatureVersionRevocation(
+                    revocation_id=str(body["revocation_id"]),
+                    season_id=str(body["season_id"]),
+                    revoked_schema_version=str(body["revoked_schema_version"]),
+                    revoked_schema_digest=str(body["revoked_schema_digest"]),
+                    replacement_schema_version=str(body.get("replacement_schema_version", "")),
+                    replacement_schema_digest=str(body.get("replacement_schema_digest", "")),
+                    revoked_at=int(body["revoked_at"]),
+                    dispatch_grace_seconds=int(body.get("dispatch_grace_seconds", 0)),
+                    reason=str(body.get("reason", "")),
+                    recorded_ts=int(body.get("recorded_ts", body["revoked_at"])),
+                )
+            )
+            return HTTPStatus.OK.value, {"revocation": revocation.to_dict()}
+
+        if verb == "POST" and route == "/api/revocations/adjudicate":
+            report = orch.adjudicate_revocation(
+                revocation_id=str(body["revocation_id"]),
+                adjudicated_ts=int(body["adjudicated_ts"]),
+                pad_to_batch_size=int(body.get("batch_padding_target", 8)),
+            )
+            return HTTPStatus.OK.value, {"boundary_report": report.to_dict()}
+
+        if verb == "GET" and route == "/api/receipts":
+            lobby_id = query.get("lobby_id", [None])[0]
+            receipts = orch.receipt_guard.list_receipts(lobby_id=lobby_id)
+            return HTTPStatus.OK.value, {
+                "receipts": [receipt.to_dict() for receipt in receipts],
+                "count": len(receipts),
+            }
 
         if verb == "GET" and route == "/api/telemetry/runs":
             limit = int(query.get("limit", ["20"])[0])

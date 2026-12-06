@@ -14,19 +14,38 @@ from game_match_features.core.profile_wal_db import (
     ProfileWalDatabase,
     load_policy_config,
 )
-from game_match_features.lobby_profile_composer.contracts import ComposerConfig
+from game_match_features.lobby_profile_composer.contracts import (
+    ComposerConfig,
+    LobbyBatchResult,
+    LobbyPlayerInput,
+)
 from game_match_features.lobby_profile_composer.service import (
     LobbyProfileComposerService,
 )
 from game_match_features.match_feature_telemetry.service import (
     MatchFeatureTelemetryService,
 )
-from game_match_features.rating_ver_bridge.contracts import SchemaUpdateProposal
+from game_match_features.rating_ver_bridge.contracts import (
+    MigratedFeatureSet,
+    SchemaUpdateProposal,
+    SeasonSchemaSpec,
+)
 from game_match_features.rating_ver_bridge.service import RatingVerBridgeService
+from game_match_features.revocation_receipt_guard.contracts import (
+    FeatureVersionRevocation,
+    RevocationBoundaryReport,
+)
+from game_match_features.revocation_receipt_guard.service import (
+    RevocationReceiptGuardService,
+)
 from game_match_features.season_shard_reader.contracts import SeasonWindowSpec
 from game_match_features.season_shard_reader.service import SeasonShardReaderService
-from game_match_features.stale_stat_detector.contracts import DetectorThresholds
+from game_match_features.stale_stat_detector.contracts import (
+    DetectorThresholds,
+    StatDiagnosticVerdict,
+)
 from game_match_features.stale_stat_detector.service import StaleStatDetectorService
+from game_match_features.tier_baseline_fallback.contracts import FallbackAssignment
 from game_match_features.tier_baseline_fallback.service import (
     TierBaselineFallbackService,
 )
@@ -110,6 +129,11 @@ class GameFeatureOrchestrator:
             rating_bridge=self.rating_bridge,
         )
         self.telemetry = MatchFeatureTelemetryService(self.database)
+        receipt_cfg = self.policy.get("receipt_policy", {})
+        self._receipt_dispatch_lock_lead = int(
+            receipt_cfg.get("dispatch_lock_lead_seconds", 300)
+        )
+        self.receipt_guard = RevocationReceiptGuardService(self.database)
 
     def bootstrap_default_schemas(self, updated_ts: int = 1778200000) -> dict[str, SeasonWindowSpec]:
         schema_doc = _load_json(self.sample_dir / "season_schemas.json")
@@ -128,34 +152,23 @@ class GameFeatureOrchestrator:
             for spec in specs
         }
 
-    def execute_lobby_pipeline(
+    def _resolve_player_inputs(
         self,
-        lobby_id: str,
-        as_of_ts: int,
-        raw_shards: list[dict[str, Any]],
+        *,
         requested_players: list[dict[str, Any]],
-        pad_to_batch_size: int = 8,
-        export_dir: str | Path | None = None,
-        extra_metadata: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
-        """Run full 7-module pipeline from shard ingestion to conserved telemetry export."""
-        windows = self.bootstrap_default_schemas(updated_ts=as_of_ts)
-        active_schema = self.rating_bridge.get_active_schema()
-
-        validated_shards, window_audits = self.shard_reader.ingest_raw_shards(
-            raw_shards=raw_shards,
-            season_windows=windows,
-            decision_ts=as_of_ts,
-        )
-        eviction_report = self.ttl_manager.evaluate_shards(validated_shards, as_of_ts=as_of_ts)
-        ttl_by_player = self.ttl_manager.map_states_by_player()
-        shards_by_player = self.shard_reader.get_latest_shards_by_players(
-            [str(p["player_id"]) for p in requested_players]
-        )
-
-        migrated_by_player = {}
-        verdicts_by_player = {}
-        fallbacks_by_player = {}
+        active_schema: SeasonSchemaSpec,
+        shards_by_player: dict[str, Any],
+        ttl_by_player: dict[str, Any],
+    ) -> tuple[
+        list[LobbyPlayerInput],
+        dict[str, MigratedFeatureSet],
+        dict[str, StatDiagnosticVerdict],
+        dict[str, FallbackAssignment],
+    ]:
+        """Migrate, diagnose, and backfill each requested player into composer inputs."""
+        migrated_by_player: dict[str, MigratedFeatureSet] = {}
+        verdicts_by_player: dict[str, StatDiagnosticVerdict] = {}
+        fallbacks_by_player: dict[str, FallbackAssignment] = {}
 
         for req in requested_players:
             pid = str(req["player_id"])
@@ -206,6 +219,62 @@ class GameFeatureOrchestrator:
             verdicts_by_player=verdicts_by_player,
             fallbacks_by_player=fallbacks_by_player,
         )
+        return player_inputs, migrated_by_player, verdicts_by_player, fallbacks_by_player
+
+    def execute_lobby_pipeline(
+        self,
+        lobby_id: str,
+        as_of_ts: int,
+        raw_shards: list[dict[str, Any]],
+        requested_players: list[dict[str, Any]],
+        pad_to_batch_size: int = 8,
+        export_dir: str | Path | None = None,
+        extra_metadata: dict[str, Any] | None = None,
+        dispatch_lock_ts: int | None = None,
+    ) -> dict[str, Any]:
+        """Run full pipeline from shard gating/ingestion to conserved telemetry export."""
+        windows = self.bootstrap_default_schemas(updated_ts=as_of_ts)
+        active_schema = self.rating_bridge.get_active_schema()
+
+        # Shard adoption gate: revoked-version shards arriving during a revocation
+        # are quarantined and never merged into the old-version profile.
+        gate_verdicts = []
+        adoptable_shards = []
+        for raw in raw_shards:
+            verdict = self.receipt_guard.gate_incoming_shard(
+                shard_id=str(raw["shard_id"]),
+                player_id=str(raw["player_id"]),
+                season_id=str(raw["season_id"]),
+                schema_version=str(raw["schema_version"]),
+                shard_updated_ts=int(raw.get("updated_ts", as_of_ts)),
+                arrival_ts=as_of_ts,
+            )
+            gate_verdicts.append(verdict)
+            if verdict.adopted:
+                adoptable_shards.append(raw)
+
+        validated_shards, window_audits = self.shard_reader.ingest_raw_shards(
+            raw_shards=adoptable_shards,
+            season_windows=windows,
+            decision_ts=as_of_ts,
+        )
+        eviction_report = self.ttl_manager.evaluate_shards(validated_shards, as_of_ts=as_of_ts)
+        ttl_by_player = self.ttl_manager.map_states_by_player()
+        shards_by_player = self.shard_reader.get_latest_shards_by_players(
+            [str(p["player_id"]) for p in requested_players]
+        )
+
+        (
+            player_inputs,
+            migrated_by_player,
+            verdicts_by_player,
+            fallbacks_by_player,
+        ) = self._resolve_player_inputs(
+            requested_players=requested_players,
+            active_schema=active_schema,
+            shards_by_player=shards_by_player,
+            ttl_by_player=ttl_by_player,
+        )
         batch_result = self.composer.compose_lobby_batch(
             lobby_id=lobby_id,
             players=player_inputs,
@@ -217,6 +286,20 @@ class GameFeatureOrchestrator:
             players=player_inputs,
             active_schema=active_schema,
             padded_batch_size=pad_to_batch_size,
+        )
+
+        # Lobby matchmaking entry hands out the match feature receipt bound to
+        # exactly one feature version; retries can never overwrite a sent one.
+        receipt = self.receipt_guard.issue_receipt(
+            batch=batch_result,
+            matched_ts=as_of_ts,
+            dispatch_lock_ts=(
+                dispatch_lock_ts
+                if dispatch_lock_ts is not None
+                else as_of_ts + self._receipt_dispatch_lock_lead
+            ),
+            now_ts=as_of_ts,
+            lineup=requested_players,
         )
 
         run_id = f"run_{lobby_id}_{as_of_ts}"
@@ -239,6 +322,7 @@ class GameFeatureOrchestrator:
             "lobby_id": lobby_id,
             "active_schema": active_schema.to_dict(),
             "window_audit_summary": self.shard_reader.summarize_audits(window_audits),
+            "shard_gate_verdicts": [verdict.to_dict() for verdict in gate_verdicts],
             "ttl_eviction_report": eviction_report.to_dict(),
             "migrations": {k: v.to_dict() for k, v in migrated_by_player.items()},
             "verdicts": {k: v.to_dict() for k, v in verdicts_by_player.items()},
@@ -248,9 +332,63 @@ class GameFeatureOrchestrator:
                 "all_invariant": all(c.is_invariant for c in invariance_checks),
                 "checks": [c.to_dict() for c in invariance_checks],
             },
+            "match_receipt": receipt.to_dict(),
             "telemetry_entry": ledger_entry.to_dict(),
             "export_receipt": export_receipt,
         }
+
+    def recompose_lobby_players(
+        self,
+        *,
+        lobby_id: str,
+        lineup: list[dict[str, Any]],
+        as_of_ts: int,
+        pad_to_batch_size: int = 8,
+    ) -> LobbyBatchResult:
+        """Recompose a waiting lobby under the currently active (post-revocation) schema."""
+        del as_of_ts  # recomputation always targets the live active schema
+        active_schema = self.rating_bridge.get_active_schema()
+        ttl_by_player = self.ttl_manager.map_states_by_player()
+        shards_by_player = self.shard_reader.get_latest_shards_by_players(
+            [str(entry["player_id"]) for entry in lineup]
+        )
+        player_inputs, _, _, _ = self._resolve_player_inputs(
+            requested_players=lineup,
+            active_schema=active_schema,
+            shards_by_player=shards_by_player,
+            ttl_by_player=ttl_by_player,
+        )
+        return self.composer.compose_lobby_batch(
+            lobby_id=lobby_id,
+            players=player_inputs,
+            active_schema=active_schema,
+            pad_to_batch_size=pad_to_batch_size,
+            use_cache=False,
+        )
+
+    def adjudicate_revocation(
+        self,
+        *,
+        revocation_id: str,
+        adjudicated_ts: int,
+        pad_to_batch_size: int = 8,
+    ) -> RevocationBoundaryReport:
+        """Adjudicate pending lobbies at the revocation boundary with in-place recomposition."""
+
+        def _recompose(receipt, _revocation) -> LobbyBatchResult:
+            return self.recompose_lobby_players(
+                lobby_id=receipt.lobby_id,
+                lineup=[entry.to_dict() for entry in receipt.lineup],
+                as_of_ts=adjudicated_ts,
+                pad_to_batch_size=pad_to_batch_size,
+            )
+
+        return self.receipt_guard.adjudicate_pending_lobbies(
+            revocation_id=revocation_id,
+            adjudicated_ts=adjudicated_ts,
+            recompose_fn=_recompose,
+            recompose_dispatch_lock_ts=adjudicated_ts + self._receipt_dispatch_lock_lead,
+        )
 
     def run_demo(self, export_dir: str | Path | None = None) -> dict[str, Any]:
         """Run the healthy end-to-end demo scenario using sample_data."""
@@ -331,6 +469,203 @@ class GameFeatureOrchestrator:
             "result": pipeline_out,
         }
 
+    def run_revocation(self, export_dir: str | Path | None = None) -> dict[str, Any]:
+        """Run the feature-version revocation scenario end to end.
+
+        Timeline: lobbies are matched on the erroneous v2 feature version and
+        receipts are issued -> v2 is revoked and replaced by corrected v2.1 ->
+        revoked-version shards arriving during the revocation are gated ->
+        pending lobbies are adjudicated at the effective boundary (bounded
+        release vs in-place recompose) while the sent receipt stays immutable.
+        """
+        shards_doc = _load_json(self.sample_dir / "player_match_shards.json")
+        as_of_ts = int(shards_doc["decision_ts"])
+        windows = self.bootstrap_default_schemas(updated_ts=as_of_ts)
+        revoked_schema = self.rating_bridge.get_active_schema()
+        revoked_digest = revoked_schema.schema_digest
+
+        # 1) Pre-revocation: three lobbies matched on the erroneous v2 version.
+        locked_out = self.execute_lobby_pipeline(
+            lobby_id="LOBBY_REV_LOCKED",
+            as_of_ts=as_of_ts,
+            raw_shards=list(shards_doc["shards"]),
+            requested_players=[{"player_id": "P104", "tier": "SILVER", "mode": "ARAM_BLITZ"}],
+            pad_to_batch_size=4,
+            extra_metadata={"scenario": "revocation", "phase": "pre_revocation"},
+            dispatch_lock_ts=as_of_ts + 120,
+        )
+        pending_out = self.execute_lobby_pipeline(
+            lobby_id="LOBBY_REV_PENDING",
+            as_of_ts=as_of_ts,
+            raw_shards=[],
+            requested_players=[
+                {"player_id": "P101", "tier": "DIAMOND", "mode": "RANKED_5V5"},
+                {"player_id": "P103", "tier": "GOLD", "mode": "RANKED_5V5"},
+            ],
+            pad_to_batch_size=4,
+            extra_metadata={"scenario": "revocation", "phase": "pre_revocation"},
+            dispatch_lock_ts=as_of_ts + 900,
+        )
+        sent_out = self.execute_lobby_pipeline(
+            lobby_id="LOBBY_REV_SENT",
+            as_of_ts=as_of_ts,
+            raw_shards=[],
+            requested_players=[{"player_id": "P105", "tier": "MASTER", "mode": "RANKED_5V5"}],
+            pad_to_batch_size=2,
+            extra_metadata={"scenario": "revocation", "phase": "pre_revocation"},
+            dispatch_lock_ts=as_of_ts + 60,
+        )
+        sent_receipt = self.receipt_guard.mark_receipt_sent(
+            sent_out["match_receipt"]["receipt_id"], sent_ts=as_of_ts + 30
+        )
+
+        # 2) Corrected feature version v2.1 replaces the erroneous v2 scaling.
+        schema_doc = _load_json(self.sample_dir / "season_schemas.json")
+        corrected = next(
+            dict(s) for s in schema_doc["seasons"] if s["season_id"] == "S2026_Q2"
+        )
+        corrected["schema_version"] = "v2.1"
+        corrected["revision"] = 3
+        corrected["field_scales"] = dict(corrected["field_scales"])
+        corrected["field_scales"]["vision_index"] = 1.0  # was mis-scaled at 1.10
+        corrected["field_scales"]["momentum_index"] = 1.0  # was mis-scaled at 0.90
+        self.rating_bridge.bootstrap_schemas(
+            [corrected], active_season_id="S2026_Q2", updated_ts=as_of_ts + 100
+        )
+        replacement_schema = self.rating_bridge.get_active_schema()
+
+        # 3) Register the revocation: boundary = revoked_at + dispatch grace.
+        revocation = self.receipt_guard.register_revocation(
+            FeatureVersionRevocation(
+                revocation_id="revoke_S2026_Q2_v2",
+                season_id="S2026_Q2",
+                revoked_schema_version="v2",
+                revoked_schema_digest=revoked_digest,
+                replacement_schema_version=replacement_schema.schema_version,
+                replacement_schema_digest=replacement_schema.schema_digest,
+                revoked_at=as_of_ts + 200,
+                dispatch_grace_seconds=180,
+                reason="v2 vision/momentum mis-scaling revoked; corrected by v2.1",
+                recorded_ts=as_of_ts + 200,
+            )
+        )
+
+        # 4) Shard gate during the revocation window.
+        gate_demo_verdicts = []
+        late_v2_shard = {
+            "shard_id": "sh_p104_late_v2",
+            "player_id": "P104",
+            "season_id": "S2026_Q2",
+            "schema_version": "v2",
+            "tier": "SILVER",
+            "mode": "ARAM_BLITZ",
+            "updated_ts": as_of_ts + 250,
+            "ttl_seconds": 86400,
+            "match_count": 12,
+            "recent_mmr_series": [1310.0, 1325.0, 1318.0],
+            "matches": [
+                {"match_id": "m_104_late", "match_ts": 1778198000, "win": 1, "kda": 2.4, "mmr_after": 1318.0}
+            ],
+            "features": {
+                "mmr_rating": 1318.0,
+                "win_rate_30": 0.49,
+                "kda_ratio": 2.40,
+                "damage_efficiency": 0.19,
+                "objective_control": 0.44,
+                "economy_cs_min": 5.9,
+                "vision_index": 0.95,
+                "momentum_index": 0.46,
+            },
+        }
+        gate_demo_verdicts.append(
+            self.receipt_guard.gate_incoming_shard(
+                shard_id=late_v2_shard["shard_id"],
+                player_id="P104",
+                season_id="S2026_Q2",
+                schema_version="v2",
+                shard_updated_ts=as_of_ts + 250,
+                arrival_ts=as_of_ts + 300,
+            )
+        )
+
+        corrected_v21_shard = {
+            "shard_id": "sh_p103_v21",
+            "player_id": "P103",
+            "season_id": "S2026_Q2",
+            "schema_version": "v2.1",
+            "tier": "GOLD",
+            "mode": "RANKED_5V5",
+            "updated_ts": as_of_ts + 280,
+            "ttl_seconds": 86400,
+            "match_count": 31,
+            "recent_mmr_series": [1655.0, 1662.0, 1670.0, 1668.0],
+            "matches": [
+                {"match_id": "m_103_v21", "match_ts": 1778195000, "win": 1, "kda": 3.1, "mmr_after": 1668.0}
+            ],
+            "features": {
+                "mmr_rating": 1668.0,
+                "win_rate_30": 0.53,
+                "kda_ratio": 3.10,
+                "damage_efficiency": 0.23,
+                "objective_control": 0.54,
+                "economy_cs_min": 6.5,
+                "vision_index": 1.08,
+                "momentum_index": 0.50,
+            },
+        }
+        adopt_verdict = self.receipt_guard.gate_incoming_shard(
+            shard_id=corrected_v21_shard["shard_id"],
+            player_id="P103",
+            season_id="S2026_Q2",
+            schema_version="v2.1",
+            shard_updated_ts=as_of_ts + 280,
+            arrival_ts=as_of_ts + 300,
+        )
+        gate_demo_verdicts.append(adopt_verdict)
+        if adopt_verdict.adopted:
+            self.shard_reader.ingest_raw_shards(
+                [corrected_v21_shard], windows, decision_ts=as_of_ts + 300
+            )
+
+        # Late revoked-version shard with a NEWER updated_ts must not displace
+        # the post-revocation adopted v2.1 record.
+        gate_demo_verdicts.append(
+            self.receipt_guard.gate_incoming_shard(
+                shard_id="sh_p103_late_v2",
+                player_id="P103",
+                season_id="S2026_Q2",
+                schema_version="v2",
+                shard_updated_ts=as_of_ts + 320,
+                arrival_ts=as_of_ts + 360,
+            )
+        )
+
+        # 5) Adjudicate the pending lobbies at the effective boundary.
+        boundary_report = self.adjudicate_revocation(
+            revocation_id=revocation.revocation_id,
+            adjudicated_ts=as_of_ts + 400,
+            pad_to_batch_size=4,
+        )
+
+        receipts_snapshot = {
+            lobby_id: [receipt.to_dict() for receipt in self.receipt_guard.list_receipts(lobby_id=lobby_id)]
+            for lobby_id in ("LOBBY_REV_LOCKED", "LOBBY_REV_PENDING", "LOBBY_REV_SENT")
+        }
+
+        return {
+            "mode": "revocation",
+            "revocation": revocation.to_dict(),
+            "pre_revocation_lobbies": {
+                "locked": locked_out["match_receipt"],
+                "pending": pending_out["match_receipt"],
+                "sent": sent_receipt.to_dict(),
+            },
+            "shard_gate_demo_verdicts": [v.to_dict() for v in gate_demo_verdicts],
+            "boundary_report": boundary_report.to_dict(),
+            "receipts_snapshot": receipts_snapshot,
+            "p103_adoption": self.receipt_guard.get_adoption("P103", "S2026_Q2"),
+        }
+
 
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -344,6 +679,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("demo", help="Run normal matchmaking feature composition demo")
     subparsers.add_parser("degraded", help="Run degraded fault-injection scenario")
+    subparsers.add_parser(
+        "revocation",
+        help="Run feature-version revocation scenario (receipts, shard gate, boundary adjudication)",
+    )
 
     migrate_cmd = subparsers.add_parser("migrate", help="Migrate a player shard to active season")
     migrate_cmd.add_argument("--player-id", default="P102", help="Player ID from sample shards")
@@ -389,6 +728,9 @@ def run_cli(argv: list[str] | None = None) -> dict[str, Any]:
 
         if args.command == "degraded":
             return orchestrator.run_degraded(export_dir=export_dir)
+
+        if args.command == "revocation":
+            return orchestrator.run_revocation(export_dir=export_dir)
 
         if args.command == "migrate":
             windows = orchestrator.bootstrap_default_schemas()
